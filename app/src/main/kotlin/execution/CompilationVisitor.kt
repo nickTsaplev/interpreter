@@ -17,6 +17,7 @@ import ru.tsaplev.app.ASTreeNodes.ASTString
 import ru.tsaplev.app.ASTreeNodes.ASTLength
 import ru.tsaplev.app.ASTreeNodes.ASTVar
 import ru.tsaplev.app.ASTreeNodes.ASTWhile
+import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 
 class CompilationVisitor: ASTVisitor {
@@ -45,15 +46,15 @@ class CompilationVisitor: ASTVisitor {
 
     override fun visit(node: ASTRead) {
         instructions.add(MachineInstruction.READ())
-        instructions.add(MachineInstruction.ST(node.varName))
+        instructions.add(MachineInstruction.ST(Location.Global(node.varName)))
     }
 
     override fun visit(node: ASTAssign) {
-        instructions.add(MachineInstruction.ST(node.name))
+        instructions.add(MachineInstruction.ST(Location.Global(node.name)))
     }
 
     override fun visit(node: ASTVar) {
-        instructions.add(MachineInstruction.LD(node.name))
+        instructions.add(MachineInstruction.LD(Location.Global(node.name)))
     }
 
     override fun visit(node: ASTIf) {
