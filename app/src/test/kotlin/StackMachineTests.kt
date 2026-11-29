@@ -1,3 +1,4 @@
+import kotlinx.serialization.json.Json
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
 import ru.tsaplev.app.JSONToStackInstructions
 import ru.tsaplev.app.StackInstructionsToJSON
@@ -16,6 +17,7 @@ import ru.tsaplev.app.execution.CompilationVisitor
 import ru.tsaplev.app.execution.DataValue
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.IntIO
+import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.Test
@@ -59,6 +61,22 @@ class StackMachineTests {
         assertFailsWith<IllegalArgumentException> {
             JSONToStackInstructions("""["UNKNOWN"]""")
         }
+    }
+
+    @Test
+    fun variableLocationsRoundTripThroughJson() {
+        val json = """
+            [
+              {"LD": "x"}, {"LD": {"local": 0}}, {"LD": {"parameter": 0}},
+              {"ST": "x"}, {"ST": {"local": 0}}, {"ST": {"parameter": 0}}
+            ]
+        """.trimIndent()
+        val instructions = JSONToStackInstructions(json)
+        val locations = listOf(Location.Global("x"), Location.Local(0), Location.Parameter(0))
+
+        assertEquals(locations, instructions.filterIsInstance<MachineInstruction.LD>().map { it.loc })
+        assertEquals(locations, instructions.filterIsInstance<MachineInstruction.ST>().map { it.loc })
+        assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
     }
 
     @Test

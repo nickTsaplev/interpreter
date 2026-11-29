@@ -1,10 +1,16 @@
 package ru.tsaplev.app.execution.stackMachine
 
+sealed interface Location {
+    data class Global(val name: String) : Location
+    data class Local(val index: Int) : Location
+    data class Parameter(val index: Int) : Location
+}
+
 sealed class MachineInstruction {
     class READ: MachineInstruction()
     class WRITE: MachineInstruction()
-    class LD(val varname: String): MachineInstruction()
-    class ST(val varname: String): MachineInstruction()
+    class LD(val loc: Location): MachineInstruction()
+    class ST(val loc: Location): MachineInstruction()
     class CONST(val value: Int): MachineInstruction()
     class STRING(val value: String): MachineInstruction()
     class ARRAY(val size: Int): MachineInstruction()

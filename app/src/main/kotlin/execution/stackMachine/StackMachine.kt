@@ -10,6 +10,12 @@ class StackMachine {
     private val mem = ExecutionFrame("main")
     private var labelTable = mapOf<String, Int>()
 
+    private fun globalName(loc: Location): String = when (loc) {
+        is Location.Global -> loc.name
+        is Location.Local, is Location.Parameter ->
+            throw IllegalArgumentException("Variable location $loc requires a call frame")
+    }
+
     private fun findLabel(commands: List<MachineInstruction>, label: String): Int {
         return labelTable[label] ?: throw IllegalArgumentException("$label not found")
     }
@@ -94,11 +100,12 @@ class StackMachine {
                 }
                 is MachineInstruction.LABEL -> {}
                 is MachineInstruction.LD -> {
-                    val value = mem.getVar(command.varname)
-                        ?: throw IllegalArgumentException("Variable ${command.varname} not found")
+                    val name = globalName(command.loc)
+                    val value = mem.getVar(name)
+                        ?: throw IllegalArgumentException("Variable $name not found")
                     mem.pushNameless(value)
                 }
-                is MachineInstruction.ST -> mem.setVar(command.varname, mem.popNameless())
+                is MachineInstruction.ST -> mem.setVar(globalName(command.loc), mem.popNameless())
                 is MachineInstruction.WRITE -> io.write(mem.popNameless())
             }
         }
