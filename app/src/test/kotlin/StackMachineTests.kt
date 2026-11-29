@@ -15,6 +15,7 @@ import ru.tsaplev.app.ASTreeNodes.ASTWhile
 import ru.tsaplev.app.TestIntIO
 import ru.tsaplev.app.execution.CompilationVisitor
 import ru.tsaplev.app.execution.DataValue
+import ru.tsaplev.app.execution.ExecutionFrame
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.IntIO
 import ru.tsaplev.app.execution.stackMachine.Location
@@ -77,6 +78,41 @@ class StackMachineTests {
         assertEquals(locations, instructions.filterIsInstance<MachineInstruction.LD>().map { it.loc })
         assertEquals(locations, instructions.filterIsInstance<MachineInstruction.ST>().map { it.loc })
         assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
+    }
+
+    @Test
+    fun frameStoresLocalsAndParametersSeparately() {
+        val frame = ExecutionFrame("f", localCount = 1, parameterCount = 1)
+        val local = Location.Local(0)
+        val parameter = Location.Parameter(0)
+        val ten = DataValue.IntValue(10)
+        val twenty = DataValue.IntValue(20)
+
+        frame.storeVariable(local, ten)
+        frame.storeVariable(parameter, twenty)
+
+        assertEquals(ten, frame.loadVariable(local))
+        assertEquals(twenty, frame.loadVariable(parameter))
+    }
+
+    @Test
+    fun frameDistinguishesUninitializedAndOutOfBoundsSlots() {
+        val frame = ExecutionFrame("f", localCount = 1, parameterCount = 1)
+
+        val uninitialized = assertFailsWith<IllegalStateException> {
+            frame.loadVariable(Location.Local(0))
+        }
+        assertEquals("Local variable 0 is not initialized", uninitialized.message)
+
+        val missingParameter = Location.Parameter(1)
+        val invalidRead = assertFailsWith<IllegalArgumentException> {
+            frame.loadVariable(missingParameter)
+        }
+        val invalidWrite = assertFailsWith<IllegalArgumentException> {
+            frame.storeVariable(missingParameter, DataValue.IntValue(10))
+        }
+        assertEquals("Parameter index 1 is out of bounds for size 1", invalidRead.message)
+        assertEquals(invalidRead.message, invalidWrite.message)
     }
 
     @Test
