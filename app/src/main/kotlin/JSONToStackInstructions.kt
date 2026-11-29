@@ -10,6 +10,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 
+private fun JsonElement.jsonIntOrNull(): Int? =
+    (this as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+
 private fun parseLocation(field: JsonElement): Location {
     if (field is JsonPrimitive && field.isString) {
         return Location.Global(field.content)
@@ -17,13 +20,23 @@ private fun parseLocation(field: JsonElement): Location {
 
     require(field is JsonObject && field.size == 1) { "Invalid variable location: $field" }
     val (kind, value) = field.entries.single()
-    val index = (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+    val index = value.jsonIntOrNull()
     require(index != null && index >= 0) { "Expected a non-negative integer index for $kind" }
     return when (kind) {
         "local" -> Location.Local(index)
         "parameter" -> Location.Parameter(index)
         else -> throw IllegalArgumentException("Unknown variable location: $kind")
     }
+}
+
+private fun parseOpenFrame(field: JsonElement): MachineInstruction.OPEN_FRAME {
+    require(field is JsonObject && field.keys == setOf("locals", "parameters")) {
+        "OPEN_FRAME requires locals and parameters counts"
+    }
+    val localCount = field.getValue("locals").jsonIntOrNull()
+    val parameterCount = field.getValue("parameters").jsonIntOrNull()
+    require(localCount != null && parameterCount != null) { "OPEN_FRAME counts must be integers" }
+    return MachineInstruction.OPEN_FRAME(localCount, parameterCount)
 }
 
 private fun toCommandWithArg(name: String, field: String): MachineInstruction? {
@@ -59,6 +72,7 @@ fun JSONToStackInstructions(text: String): List<MachineInstruction> {
             val instruction = when (key) {
                 "LD" -> MachineInstruction.LD(parseLocation(field))
                 "ST" -> MachineInstruction.ST(parseLocation(field))
+                "OPEN_FRAME" -> parseOpenFrame(field)
                 else -> toCommandWithArg(key, field.jsonPrimitive.content)
                     ?: throw IllegalArgumentException("Unknown stack instruction: $key")
             }

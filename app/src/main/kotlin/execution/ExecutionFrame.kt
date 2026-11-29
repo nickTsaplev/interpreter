@@ -15,6 +15,9 @@ public class ExecutionFrame internal constructor(
     private val locals = arrayOfNulls<DataValue>(localCount)
     private val parameters = arrayOfNulls<DataValue>(parameterCount)
 
+    public val operandCount: Int
+        get() = unnamedStack.size
+
     public fun loadVariable(loc: Location): DataValue = when (loc) {
         is Location.Global -> getVar(loc.name)
             ?: throw IllegalArgumentException("Variable ${loc.name} not found")

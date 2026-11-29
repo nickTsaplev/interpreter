@@ -29,6 +29,9 @@ fun StackInstructionsToJSON(instructions: List<MachineInstruction>) = JsonArray(
         is MachineInstruction.JZ -> Json.encodeToJsonElement(mapOf("JZ" to it.label))
         is MachineInstruction.LABEL -> Json.encodeToJsonElement(mapOf("LABEL" to it.label))
         is MachineInstruction.LD -> JsonObject(mapOf("LD" to it.loc.toJson()))
+        is MachineInstruction.OPEN_FRAME -> Json.encodeToJsonElement(
+            mapOf("OPEN_FRAME" to mapOf("locals" to it.localCount, "parameters" to it.parameterCount))
+        )
         is MachineInstruction.READ -> Json.encodeToJsonElement("READ")
         is MachineInstruction.ST -> JsonObject(mapOf("ST" to it.loc.toJson()))
         is MachineInstruction.WRITE -> Json.encodeToJsonElement("WRITE")

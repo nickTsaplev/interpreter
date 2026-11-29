@@ -116,6 +116,39 @@ class StackMachineTests {
     }
 
     @Test
+    fun openFrameAllocatesLocalsAndMovesArgumentsInOrder() {
+        val json = """
+            [
+              {"CONST": 11}, {"ST": "x"},
+              {"CONST": 100}, {"CONST": 7}, {"CONST": 2},
+              {"OPEN_FRAME": {"locals": 1, "parameters": 2}},
+              {"LD": {"parameter": 0}}, {"LD": {"parameter": 1}}, {"BINOP": "-"},
+              {"ST": {"local": 0}}, {"LD": {"local": 0}}, "WRITE",
+              {"LD": "x"}, "WRITE", "WRITE"
+            ]
+        """.trimIndent()
+        val instructions = JSONToStackInstructions(json)
+        val io = StackIOMock(listOf())
+
+        StackMachine().run(instructions, io)
+
+        assertEquals(listOf(5, 11, 100), io.output)
+        assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
+    }
+
+    @Test
+    fun openFrameRejectsMissingArgumentsBeforePopping() {
+        val machine = StackMachine()
+        val io = StackIOMock(listOf())
+        val instructions = listOf(MachineInstruction.CONST(7), MachineInstruction.OPEN_FRAME(0, 2))
+
+        assertFailsWith<IllegalStateException> { machine.run(instructions, io) }
+        machine.run(listOf(MachineInstruction.WRITE()), io)
+
+        assertEquals(listOf(7), io.output)
+    }
+
+    @Test
     fun compiledProgramMatchesAstInterpreter() {
         val text = """
             {
