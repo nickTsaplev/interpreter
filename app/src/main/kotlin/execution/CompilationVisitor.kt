@@ -1,6 +1,8 @@
 package ru.tsaplev.app.execution
 
 import ru.tsaplev.app.ASTVisitor
+import ru.tsaplev.app.ASTreeNodes.ASTVarDecl
+import ru.tsaplev.app.ASTreeNodes.ASTScope
 import ru.tsaplev.app.ASTreeNodes.ASTArray
 import ru.tsaplev.app.ASTreeNodes.ASTAssign
 import ru.tsaplev.app.ASTreeNodes.ASTBinOP
@@ -15,14 +17,41 @@ import ru.tsaplev.app.ASTreeNodes.ASTSet
 import ru.tsaplev.app.ASTreeNodes.ASTSkip
 import ru.tsaplev.app.ASTreeNodes.ASTString
 import ru.tsaplev.app.ASTreeNodes.ASTLength
+import ru.tsaplev.app.ASTreeNodes.ASTSwitch
+import ru.tsaplev.app.ASTreeNodes.ASTSExp
 import ru.tsaplev.app.ASTreeNodes.ASTVar
 import ru.tsaplev.app.ASTreeNodes.ASTWhile
 import ru.tsaplev.app.execution.stackMachine.Location
+import ru.tsaplev.app.execution.MatchCompilation.MatchPatternVisitor
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 
 class CompilationVisitor: ASTVisitor {
     val instructions = mutableListOf<MachineInstruction>()
     var labelCount = 0
+    private var referenceScopeDepth = 0
+
+    override fun visit(node: ASTScope) {
+        if (node.declarations.any { it !is ASTVarDecl }) {
+            throw UnsupportedOperationException("User functions are only supported by the AST interpreter")
+        }
+        if (node.declarations.isNotEmpty() && (referenceScopeDepth != 0 || instructions.isNotEmpty())) {
+            throw UnsupportedOperationException("Nested declared scopes are only supported by the AST interpreter")
+        }
+        // The existing compiler can lower an outer variable preamble; it does not
+        // implement local bindings or user-function calls.
+        referenceScopeDepth++
+        try {
+            node.declarations.forEach { it.visit(this) }
+            node.body.visit(this)
+        } finally {
+            referenceScopeDepth--
+        }
+    }
+
+    override fun visit(node: ASTVarDecl) {
+        node.initialValue.visit(this)
+        instructions.add(MachineInstruction.ST(node.name))
+    }
 
     override fun visit(node: ASTBinOP) {
         instructions.add(MachineInstruction.BINOP(node.binop))
@@ -38,6 +67,8 @@ class CompilationVisitor: ASTVisitor {
 
     override fun visit(node: ASTFuncCall) {
         if (node.name == "write") {
+            require(node.arguments.size == 1 && !node.asExpression) { "write must be a one-argument statement" }
+            node.arguments.single().visit(this)
             instructions.add(MachineInstruction.WRITE())
         } else {
             throw IllegalArgumentException("Unknown function: ${node.name}")
@@ -120,5 +151,57 @@ class CompilationVisitor: ASTVisitor {
 
     override fun visit(node: ASTLength) {
         instructions.add(MachineInstruction.LENGTH())
+    }
+
+    override fun visit(node: ASTSwitch) {
+        node.scrutinee.visit(this)
+
+        val endLabel = "MATCH-END ${labelCount++}"
+        node.branches.forEach {
+            instructions.add(MachineInstruction.DUP())
+            val lNum = labelCount++
+            val lPref = "MATCH-CASE ${lNum}"
+            val vis = MatchPatternVisitor(lPref)
+            vis.visit(it.first)
+            vis.getBindings(it.first)
+            instructions.addAll(vis.instructions)
+            instructions.add(MachineInstruction.JMP("MATCH-CASE-START ${lNum}"))
+            for (i in (0..vis.maxDropDepth).reversed()) {
+                instructions.add(MachineInstruction.DROP())
+                instructions.add(MachineInstruction.LABEL("${lPref}_${i}"))
+            }
+
+            instructions.add(MachineInstruction.JMP("MATCH-CASE-END ${lNum}"))
+            instructions.add(MachineInstruction.LABEL("MATCH-CASE-START ${lNum}"))
+
+            instructions.add(MachineInstruction.SCOPE())
+            for (binding in vis.bindingPaths.paths) {
+                instructions.add(MachineInstruction.DUP())
+                for (index in binding.value) {
+                    instructions.add(MachineInstruction.CONST(index))
+                    instructions.add(MachineInstruction.ELEM())
+                }
+                instructions.add(MachineInstruction.ST(binding.key))
+            }
+            instructions.add(MachineInstruction.DROP())
+
+            instructions.add(MachineInstruction.ENTER())
+
+            it.second.visit(this)
+
+            instructions.add(MachineInstruction.LEAVE())
+
+            instructions.add(MachineInstruction.JMP(endLabel))
+
+            instructions.add(MachineInstruction.LABEL("MATCH-CASE-END ${lNum}"))
+        }
+
+        instructions.add(MachineInstruction.MF())
+
+        instructions.add(MachineInstruction.LABEL(endLabel))
+    }
+
+    override fun visit(node: ASTSExp) {
+        instructions.add(MachineInstruction.SEXP(node.name, node.elems.size))
     }
 }

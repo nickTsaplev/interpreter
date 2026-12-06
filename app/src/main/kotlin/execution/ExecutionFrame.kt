@@ -2,6 +2,7 @@ package ru.tsaplev.app.execution
 
 import ru.tsaplev.app.execution.stackMachine.Location
 import java.util.Stack
+import ru.tsaplev.app.ASTreeNodes.ASTFuncDecl
 
 public class ExecutionFrame internal constructor(
     private val name: String?,
@@ -51,11 +52,33 @@ public class ExecutionFrame internal constructor(
         return namedStack[identifier];
     }
 
-    public fun setVar(identifier: String, value: DataValue) {
-        namedStack[identifier] = value;
+    fun setVar(identifier: String, value: DataValue) {
+        namedStack[identifier] = value
     }
 
-    public fun getTopNameless(): DataValue? {
+    fun declareVar(identifier: String, initialValue: DataValue) {
+        check(!hasVar(identifier)) { "Variable already declared in this scope: $identifier" }
+        namedStack[identifier] = initialValue
+    }
+
+    fun hasVar(identifier: String): Boolean {
+        return namedStack.keys.contains(identifier)
+    }
+
+    internal fun bind(values: Map<String, DataValue>): Map<String, DataValue?> {
+        val previous = values.keys.associateWith { namedStack[it] }
+        namedStack.putAll(values)
+        return previous
+    }
+
+    internal fun restore(previous: Map<String, DataValue?>) {
+        previous.forEach { (name, value) ->
+            if (value == null) namedStack.remove(name)
+            else namedStack[name] = value
+        }
+    }
+
+    fun getTopNameless(): DataValue? {
         if(unnamedStack.empty())
             return null
         return unnamedStack.pop()
@@ -67,7 +90,7 @@ public class ExecutionFrame internal constructor(
         return unnamedStack.pop()
     }
 
-    public fun pushNameless(value: DataValue) {
+    fun pushNameless(value: DataValue) {
         unnamedStack.push(value)
     }
 }
