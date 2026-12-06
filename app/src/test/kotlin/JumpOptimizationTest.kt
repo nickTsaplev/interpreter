@@ -12,12 +12,12 @@ import ru.tsaplev.app.ASTreeNodes.ASTSeq
 import ru.tsaplev.app.ASTreeNodes.ASTSkip
 import ru.tsaplev.app.ASTreeNodes.ASTVar
 import ru.tsaplev.app.ASTreeNodes.ASTWhile
-import ru.tsaplev.app.execution.CompilationVisitor
+import ru.tsaplev.app.compilation.CompilationVisitor
 import ru.tsaplev.app.execution.DataValue
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.DataIO
-import ru.tsaplev.app.execution.optimize
-import ru.tsaplev.app.execution.optimizeSequentialJumps
+import ru.tsaplev.app.compilation.optimize
+import ru.tsaplev.app.compilation.optimizeSequentialJumps
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction.CONST
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction.JMP

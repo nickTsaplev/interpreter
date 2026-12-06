@@ -5,8 +5,6 @@ import ru.tsaplev.app.ASTreeNodes.ASTFuncDecl
 class ExecutionStack {
     private val stack: MutableList<ExecutionFrame> = mutableListOf(ExecutionFrame("main"))
 
-
-
     fun start(name: String? = null) {
         stack.add(ExecutionFrame(name))
     }

@@ -4,7 +4,7 @@ import ru.tsaplev.app.JSONToAST.GetJsonToAST
 import ru.tsaplev.app.execution.DataIO
 import ru.tsaplev.app.execution.DataValue
 import ru.tsaplev.app.execution.ExecutionVisitor
-import ru.tsaplev.app.execution.CompilationVisitor
+import ru.tsaplev.app.compilation.CompilationVisitor
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.*
 

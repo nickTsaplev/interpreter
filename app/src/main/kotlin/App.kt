@@ -1,10 +1,10 @@
 package ru.tsaplev.app
 
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
-import ru.tsaplev.app.execution.CompilationVisitor
+import ru.tsaplev.app.compilation.CompilationVisitor
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.StandardDataIO
-import ru.tsaplev.app.execution.optimize
+import ru.tsaplev.app.compilation.optimize
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import java.io.File
 
@@ -79,7 +79,7 @@ fun main(args: Array<String>) {
             return
         }
 
-        val instructions = if (optimize) optimize(visitor.instructions) else visitor.instructions
+        val instructions = if (optimize) optimize(visitor.completeInstructions()) else visitor.completeInstructions()
 
         val outputFileName = if (args.size == 3) args[2] else args[3]
 

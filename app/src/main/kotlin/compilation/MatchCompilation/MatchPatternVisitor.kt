@@ -1,4 +1,4 @@
-package ru.tsaplev.app.execution.MatchCompilation
+package ru.tsaplev.app.compilation.MatchCompilation
 
 import ru.tsaplev.app.ASTreeNodes.BindingPaths
 import ru.tsaplev.app.ASTreeNodes.MatchPattern

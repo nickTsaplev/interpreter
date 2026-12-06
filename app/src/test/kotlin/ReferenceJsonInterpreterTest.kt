@@ -1,7 +1,7 @@
 package ru.tsaplev.app
 
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
-import ru.tsaplev.app.execution.CompilationVisitor
+import ru.tsaplev.app.compilation.CompilationVisitor
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.*
@@ -132,15 +132,5 @@ class ReferenceJsonInterpreterTest {
         val io = TestIntIO(emptyList())
         StackMachine().run(compiler.instructions, io)
         assertEquals(listOf(7), io.output)
-    }
-
-    @Test
-    fun compilerRejectsReferenceFunctionsAndNestedDeclaredScopes() {
-        for (json in listOf(
-            """{"scope":{"decls":[{"name":"f","spec":{"fun":{"args":[],"body":"skip"}}}],"body":"skip"}}""",
-            """{"scope":{"decls":[],"body":{"scope":{"decls":[{"name":"x","spec":"var"}],"body":"skip"}}}}"""
-        )) {
-            assertFailsWith<UnsupportedOperationException> { parse(json).visit(CompilationVisitor()) }
-        }
     }
 }

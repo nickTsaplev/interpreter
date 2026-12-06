@@ -78,16 +78,10 @@ fun JSONToStackInstructions(text: String): List<MachineInstruction> {
         } else if (command is JsonObject) {
             require(command.size == 1) { "Expected one stack instruction per object" }
             val (key, field) = command.entries.single()
-            val instruction = when (key) {
-                "LD" -> MachineInstruction.LD(parseLocation(field))
-                "ST" -> MachineInstruction.ST(parseLocation(field))
-                "OPEN_FRAME" -> parseOpenFrame(field)
-                else -> toCommandWithArg(key, field.jsonPrimitive.content)
-                    ?: throw IllegalArgumentException("Unknown stack instruction: $key")
-            }
-            ans.add(instruction)
-            val key = command.keys.first()
             when(key)  {
+                "LD" -> ans.add(MachineInstruction.LD(parseLocation(field)))
+                "ST" -> ans.add(MachineInstruction.ST(parseLocation(field)))
+                "OPEN_FRAME" -> ans.add(parseOpenFrame(field))
                 "SEXP" -> {
                     val field = command[key]?.jsonArray ?: throw IllegalArgumentException("Missing argument for $key")
                     ans.add(

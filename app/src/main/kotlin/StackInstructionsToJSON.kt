@@ -2,6 +2,7 @@ package ru.tsaplev.app
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
@@ -47,5 +48,8 @@ fun StackInstructionsToJSON(instructions: List<MachineInstruction>) = JsonArray(
         is MachineInstruction.SEXP -> JsonObject(mapOf(
             "SEXP" to JsonArray(listOf(JsonPrimitive(it.name), JsonPrimitive(it.size)))
         ))
+
+        is MachineInstruction.CALL -> Json.encodeToJsonElement(mapOf("CALL" to it.name))
+        is MachineInstruction.RETURN -> Json.encodeToJsonElement("RETURN")
     }
 })

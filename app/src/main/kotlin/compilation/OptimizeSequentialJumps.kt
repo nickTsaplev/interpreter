@@ -1,4 +1,4 @@
-package ru.tsaplev.app.execution
+package ru.tsaplev.app.compilation
 
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 
