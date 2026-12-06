@@ -38,5 +38,8 @@ sealed class MachineInstruction {
     class ENTER(): MachineInstruction()
     class LEAVE(): MachineInstruction()
 
+    class CALL(val name: String): MachineInstruction()
+    class RETURN(): MachineInstruction()
+
     class MF(): MachineInstruction()
 }

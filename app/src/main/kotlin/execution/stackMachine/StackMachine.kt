@@ -6,9 +6,11 @@ import ru.tsaplev.app.execution.ExecutionStack
 import ru.tsaplev.app.execution.IntIO
 import ru.tsaplev.app.execution.binaryOperationOverloaded
 import ru.tsaplev.app.execution.toLanguageBoolean
+import ru.tsaplev.app.execution.ExecutionFrame
 
 class StackMachine {
-    private val mem = ExecutionStack()
+    private val mem = MachineMemory()
+    private val returnStack = mutableListOf<Int>()
     private var labelTable = mapOf<String, Int>()
 
     private fun findLabel(commands: List<MachineInstruction>, label: String): Int {
@@ -96,6 +98,16 @@ class StackMachine {
                     mem.pushNameless(DataValue.IntValue(length))
                 }
                 is MachineInstruction.JMP -> pc = findLabel(commands, command.label)
+
+                is MachineInstruction.CALL -> {
+                    returnStack.add(pc + 1)
+                    pc = findLabel(commands, command.name)
+                }
+
+                is MachineInstruction.RETURN -> {
+                    pc = returnStack.removeLast()
+                }
+
                 is MachineInstruction.JNZ -> {
                     val zero = mem.popNameless()
                     if (zero !is DataValue.IntValue)
@@ -115,14 +127,10 @@ class StackMachine {
                 is MachineInstruction.LABEL -> {}
                 is MachineInstruction.OPEN_FRAME -> {
                     val parameterCount = command.parameterCount
-                    check(mem.operandCount >= parameterCount) {
-                        "OPEN_FRAME needs $parameterCount arguments, but the stack has ${mem.operandCount}"
-                    }
-                    val frame = ExecutionFrame(null, command.localCount, parameterCount)
+                    mem.openFrame(command.localCount, command.parameterCount)
                     for (index in (0 until parameterCount).reversed()) {
-                        frame.storeVariable(Location.Parameter(index), mem.popNameless())
+                        mem.storeVariable(Location.Parameter(index), mem.popNameless())
                     }
-                    currentFrame = frame
                 }
                 is MachineInstruction.LD -> {
                     val frame = if (command.loc is Location.Global) mem else currentFrame
@@ -143,17 +151,19 @@ class StackMachine {
                 is MachineInstruction.DROP -> mem.popNameless()
 
                 is MachineInstruction.SCOPE -> {
-                    mem.start("match_outer")
+                    //mem.start("match_outer")
                 }
 
                 is MachineInstruction.ENTER -> {
-                    mem.start("match_inner")
+                    //mem.start("match_inner")
+
                 }
 
                 is MachineInstruction.LEAVE -> {
-                    mem.pop()
-                    mem.pop()
+                    mem.closeFrame()
                 }
+
+
 
                 is MachineInstruction.PATT -> {
                     val value = mem.popNameless()
