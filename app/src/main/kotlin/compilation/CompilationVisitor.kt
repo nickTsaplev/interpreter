@@ -75,6 +75,7 @@ class CompilationVisitor: ASTVisitor {
         if (node.value != null) {
             add(MachineInstruction.ST(Location.Global("_")))
         }
+        add(MachineInstruction.LEAVE())
         add(MachineInstruction.RETURN())
     }
 
