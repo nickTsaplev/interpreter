@@ -34,6 +34,7 @@ class StackMachine {
 
     fun run(commands: List<MachineInstruction>, io: DataIO) {
         var pc = 0
+        var currentFrame = mem
 
         createLabelTable(commands)
 
@@ -112,12 +113,25 @@ class StackMachine {
                     }
                 }
                 is MachineInstruction.LABEL -> {}
-                is MachineInstruction.LD -> {
-                    val value = mem.getVar(command.varname)
-                        ?: throw IllegalArgumentException("Variable ${command.varname} not found")
-                    mem.pushNameless(value)
+                is MachineInstruction.OPEN_FRAME -> {
+                    val parameterCount = command.parameterCount
+                    check(mem.operandCount >= parameterCount) {
+                        "OPEN_FRAME needs $parameterCount arguments, but the stack has ${mem.operandCount}"
+                    }
+                    val frame = ExecutionFrame(null, command.localCount, parameterCount)
+                    for (index in (0 until parameterCount).reversed()) {
+                        frame.storeVariable(Location.Parameter(index), mem.popNameless())
+                    }
+                    currentFrame = frame
                 }
-                is MachineInstruction.ST -> mem.setVar(command.varname, mem.popNameless())
+                is MachineInstruction.LD -> {
+                    val frame = if (command.loc is Location.Global) mem else currentFrame
+                    mem.pushNameless(frame.loadVariable(command.loc))
+                }
+                is MachineInstruction.ST -> {
+                    val frame = if (command.loc is Location.Global) mem else currentFrame
+                    frame.storeVariable(command.loc, mem.popNameless())
+                }
                 is MachineInstruction.WRITE -> io.write(mem.popNameless())
 
                 is MachineInstruction.DUP -> {

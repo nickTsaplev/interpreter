@@ -1,23 +1,55 @@
 package ru.tsaplev.app.execution
 
+import ru.tsaplev.app.execution.stackMachine.Location
 import java.util.Stack
 import ru.tsaplev.app.ASTreeNodes.ASTFuncDecl
 
-class ExecutionFrame(private val name: String? = null) {
+public class ExecutionFrame internal constructor(
+    private val name: String?,
+    localCount: Int,
+    parameterCount: Int
+) {
+    public constructor(name: String? = null) : this(name, 0, 0)
+
     private val unnamedStack = Stack<DataValue>()
     private val namedStack = mutableMapOf<String, DataValue>()
-    private val functions = mutableMapOf<String, ASTFuncDecl>()
+    private val locals = arrayOfNulls<DataValue>(localCount)
+    private val parameters = arrayOfNulls<DataValue>(parameterCount)
 
-    fun declareFunction(function: ASTFuncDecl) {
-        require(function.name != "write") { "Cannot redefine built-in function: write" }
-        check(function.name !in functions) { "Function already declared in this scope: ${function.name}" }
-        functions[function.name] = function
+    public val operandCount: Int
+        get() = unnamedStack.size
+
+    public fun loadVariable(loc: Location): DataValue = when (loc) {
+        is Location.Global -> getVar(loc.name)
+            ?: throw IllegalArgumentException("Variable ${loc.name} not found")
+        is Location.Local -> readSlot(locals, loc.index, "Local variable")
+        is Location.Parameter -> readSlot(parameters, loc.index, "Parameter")
     }
 
-    fun getFunction(identifier: String): ASTFuncDecl? = functions[identifier]
+    public fun storeVariable(loc: Location, value: DataValue) {
+        when (loc) {
+            is Location.Global -> setVar(loc.name, value)
+            is Location.Local -> writeSlot(locals, loc.index, "Local variable", value)
+            is Location.Parameter -> writeSlot(parameters, loc.index, "Parameter", value)
+        }
+    }
 
-    fun getVar(identifier: String): DataValue? {
-        return namedStack[identifier]
+    private fun readSlot(slots: Array<DataValue?>, index: Int, kind: String): DataValue {
+        requireSlotIndex(slots, index, kind)
+        return slots[index] ?: throw IllegalStateException("$kind $index is not initialized")
+    }
+
+    private fun writeSlot(slots: Array<DataValue?>, index: Int, kind: String, value: DataValue) {
+        requireSlotIndex(slots, index, kind)
+        slots[index] = value
+    }
+
+    private fun requireSlotIndex(slots: Array<DataValue?>, index: Int, kind: String) {
+        require(index in slots.indices) { "$kind index $index is out of bounds for size ${slots.size}" }
+    }
+
+    public fun getVar(identifier: String): DataValue? {
+        return namedStack[identifier];
     }
 
     fun setVar(identifier: String, value: DataValue) {
@@ -61,7 +93,4 @@ class ExecutionFrame(private val name: String? = null) {
     fun pushNameless(value: DataValue) {
         unnamedStack.push(value)
     }
-
-    val depth: Int
-        get() = unnamedStack.size
 }

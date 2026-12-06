@@ -1,3 +1,4 @@
+import kotlinx.serialization.json.Json
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
 import ru.tsaplev.app.JSONToStackInstructions
 import ru.tsaplev.app.StackInstructionsToJSON
@@ -15,8 +16,10 @@ import ru.tsaplev.app.ASTreeNodes.ASTWhile
 import ru.tsaplev.app.TestIntIO
 import ru.tsaplev.app.execution.CompilationVisitor
 import ru.tsaplev.app.execution.DataValue
+import ru.tsaplev.app.execution.ExecutionFrame
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.IntIO
+import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.Test
@@ -60,6 +63,90 @@ class StackMachineTests {
         assertFailsWith<IllegalArgumentException> {
             JSONToStackInstructions("""["UNKNOWN"]""")
         }
+    }
+
+    @Test
+    fun variableLocationsRoundTripThroughJson() {
+        val json = """
+            [
+              {"LD": "x"}, {"LD": {"local": 0}}, {"LD": {"parameter": 0}},
+              {"ST": "x"}, {"ST": {"local": 0}}, {"ST": {"parameter": 0}}
+            ]
+        """.trimIndent()
+        val instructions = JSONToStackInstructions(json)
+        val locations = listOf(Location.Global("x"), Location.Local(0), Location.Parameter(0))
+
+        assertEquals(locations, instructions.filterIsInstance<MachineInstruction.LD>().map { it.loc })
+        assertEquals(locations, instructions.filterIsInstance<MachineInstruction.ST>().map { it.loc })
+        assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
+    }
+
+    @Test
+    fun frameStoresLocalsAndParametersSeparately() {
+        val frame = ExecutionFrame("f", localCount = 1, parameterCount = 1)
+        val local = Location.Local(0)
+        val parameter = Location.Parameter(0)
+        val ten = DataValue.IntValue(10)
+        val twenty = DataValue.IntValue(20)
+
+        frame.storeVariable(local, ten)
+        frame.storeVariable(parameter, twenty)
+
+        assertEquals(ten, frame.loadVariable(local))
+        assertEquals(twenty, frame.loadVariable(parameter))
+    }
+
+    @Test
+    fun frameDistinguishesUninitializedAndOutOfBoundsSlots() {
+        val frame = ExecutionFrame("f", localCount = 1, parameterCount = 1)
+
+        val uninitialized = assertFailsWith<IllegalStateException> {
+            frame.loadVariable(Location.Local(0))
+        }
+        assertEquals("Local variable 0 is not initialized", uninitialized.message)
+
+        val missingParameter = Location.Parameter(1)
+        val invalidRead = assertFailsWith<IllegalArgumentException> {
+            frame.loadVariable(missingParameter)
+        }
+        val invalidWrite = assertFailsWith<IllegalArgumentException> {
+            frame.storeVariable(missingParameter, DataValue.IntValue(10))
+        }
+        assertEquals("Parameter index 1 is out of bounds for size 1", invalidRead.message)
+        assertEquals(invalidRead.message, invalidWrite.message)
+    }
+
+    @Test
+    fun openFrameAllocatesLocalsAndMovesArgumentsInOrder() {
+        val json = """
+            [
+              {"CONST": 11}, {"ST": "x"},
+              {"CONST": 100}, {"CONST": 7}, {"CONST": 2},
+              {"OPEN_FRAME": {"locals": 1, "parameters": 2}},
+              {"LD": {"parameter": 0}}, {"LD": {"parameter": 1}}, {"BINOP": "-"},
+              {"ST": {"local": 0}}, {"LD": {"local": 0}}, "WRITE",
+              {"LD": "x"}, "WRITE", "WRITE"
+            ]
+        """.trimIndent()
+        val instructions = JSONToStackInstructions(json)
+        val io = StackIOMock(listOf())
+
+        StackMachine().run(instructions, io)
+
+        assertEquals(listOf(5, 11, 100), io.output)
+        assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
+    }
+
+    @Test
+    fun openFrameRejectsMissingArgumentsBeforePopping() {
+        val machine = StackMachine()
+        val io = StackIOMock(listOf())
+        val instructions = listOf(MachineInstruction.CONST(7), MachineInstruction.OPEN_FRAME(0, 2))
+
+        assertFailsWith<IllegalStateException> { machine.run(instructions, io) }
+        machine.run(listOf(MachineInstruction.WRITE()), io)
+
+        assertEquals(listOf(7), io.output)
     }
 
     @Test
