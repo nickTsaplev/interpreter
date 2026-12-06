@@ -51,6 +51,8 @@ private fun toCommandWithArg(name: String, field: String): MachineInstruction? {
         "CONST" -> MachineInstruction.CONST(field.toInt())
         "STRING" -> MachineInstruction.STRING(field)
         "ARRAY" -> MachineInstruction.ARRAY(field.toInt())
+        "CALL" -> MachineInstruction.CALL(field)
+        "PATT" -> MachineInstruction.PATT(field)
         else -> null
     }
 }
@@ -72,6 +74,7 @@ fun JSONToStackInstructions(text: String): List<MachineInstruction> {
                 "ENTER" -> ans.add(MachineInstruction.ENTER())
                 "LEAVE" -> ans.add(MachineInstruction.LEAVE())
                 "MF" -> ans.add(MachineInstruction.MF())
+                "RETURN" -> ans.add(MachineInstruction.RETURN())
 
                 else -> throw IllegalArgumentException("Unknown stack instruction: ${command.content}")
             }
