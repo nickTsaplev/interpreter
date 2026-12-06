@@ -5,9 +5,7 @@ import java.util.Stack
 import ru.tsaplev.app.ASTreeNodes.ASTFuncDecl
 
 public class ExecutionFrame(
-    private val name: String?,
-    localCount: Int,
-    parameterCount: Int
+    private val name: String? = null
 ) {
     private val unnamedStack = Stack<DataValue>()
     private val namedStack = mutableMapOf<String, DataValue>()
