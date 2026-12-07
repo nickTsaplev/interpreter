@@ -100,7 +100,7 @@ class StackMachine {
                 is MachineInstruction.JMP -> pc = findLabel(commands, command.label)
 
                 is MachineInstruction.CALL -> {
-                    returnStack.add(pc + 1)
+                    returnStack.add(pc)
                     pc = findLabel(commands, command.name)
                 }
 
