@@ -62,7 +62,7 @@ class CompilationVisitor: ASTVisitor {
         telescope.enterFunction(node.parameters)
         funcs.enterFunction(node.name)
         node.body.visit(this)
-        instructions.add(0, MachineInstruction.OPEN_FRAME(telescope.getLocalVarCount(), node.parameters.size))
+        instructions.add(0, MachineInstruction.OPEN_FRAME(telescope.maxLocalCount, node.parameters.size))
         instructions.add(0, MachineInstruction.LABEL(funcs.getFunctionLabel(node.name)))
         funcs.leaveFunction()
 
