@@ -1,7 +1,9 @@
+import kotlinx.serialization.json.Json
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
 import ru.tsaplev.app.JSONToStackInstructions
 import ru.tsaplev.app.StackInstructionsToJSON
 import ru.tsaplev.app.ASTreeNodes.ASTAssign
+import ru.tsaplev.app.ASTreeNodes.ASTVarDecl
 import ru.tsaplev.app.ASTreeNodes.ASTBinOP
 import ru.tsaplev.app.ASTreeNodes.ASTConst
 import ru.tsaplev.app.ASTreeNodes.ASTDo
@@ -12,10 +14,12 @@ import ru.tsaplev.app.ASTreeNodes.ASTSkip
 import ru.tsaplev.app.ASTreeNodes.ASTVar
 import ru.tsaplev.app.ASTreeNodes.ASTWhile
 import ru.tsaplev.app.TestIntIO
-import ru.tsaplev.app.execution.CompilationVisitor
+import ru.tsaplev.app.compilation.CompilationVisitor
 import ru.tsaplev.app.execution.DataValue
+import ru.tsaplev.app.execution.ExecutionFrame
 import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.IntIO
+import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.Test
@@ -62,6 +66,55 @@ class StackMachineTests {
     }
 
     @Test
+    fun variableLocationsRoundTripThroughJson() {
+        val json = """
+            [
+              {"LD": "x"}, {"LD": {"local": 0}}, {"LD": {"parameter": 0}},
+              {"ST": "x"}, {"ST": {"local": 0}}, {"ST": {"parameter": 0}}
+            ]
+        """.trimIndent()
+        val instructions = JSONToStackInstructions(json)
+        val locations = listOf(Location.Global("x"), Location.Local(0), Location.Parameter(0))
+
+        assertEquals(locations, instructions.filterIsInstance<MachineInstruction.LD>().map { it.loc })
+        assertEquals(locations, instructions.filterIsInstance<MachineInstruction.ST>().map { it.loc })
+        assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
+    }
+
+    @Test
+    fun openFrameAllocatesLocalsAndMovesArgumentsInOrder() {
+        val json = """
+            [
+              {"CONST": 11}, {"ST": "x"},
+              {"CONST": 100}, {"CONST": 7}, {"CONST": 2},
+              {"OPEN_FRAME": {"locals": 1, "parameters": 2}},
+              {"LD": {"parameter": 0}}, {"LD": {"parameter": 1}}, {"BINOP": "-"},
+              {"ST": {"local": 0}}, {"LD": {"local": 0}}, "WRITE",
+              {"LD": "x"}, "WRITE", "WRITE"
+            ]
+        """.trimIndent()
+        val instructions = JSONToStackInstructions(json)
+        val io = StackIOMock(listOf())
+
+        StackMachine().run(instructions, io)
+
+        assertEquals(listOf(5, 11, 100), io.output)
+        assertEquals(Json.parseToJsonElement(json), StackInstructionsToJSON(instructions))
+    }
+
+    @Test
+    fun openFrameRejectsMissingArgumentsBeforePopping() {
+        val machine = StackMachine()
+        val io = StackIOMock(listOf())
+        val instructions = listOf(MachineInstruction.CONST(7), MachineInstruction.OPEN_FRAME(0, 2))
+
+        assertFailsWith<IllegalStateException> { machine.run(instructions, io) }
+        machine.run(listOf(MachineInstruction.WRITE()), io)
+
+        assertEquals(listOf(7), io.output)
+    }
+
+    @Test
     fun compiledProgramMatchesAstInterpreter() {
         val text = """
             {
@@ -77,7 +130,8 @@ class StackMachineTests {
               }
             }
         """.trimIndent()
-        val ast = GetJsonToAST().startParse(text)
+        val ast = ASTSeq(ASTVarDecl("x", ASTConst(DataValue.IntValue(0))),
+            assertNotNull(GetJsonToAST().startParse(text)))
         assertNotNull(ast)
 
         val directIO = TestIntIO(listOf(4))
