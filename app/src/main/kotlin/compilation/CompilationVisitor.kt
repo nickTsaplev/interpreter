@@ -62,7 +62,7 @@ class CompilationVisitor: ASTVisitor {
         telescope.enterFunction(node.parameters)
         funcs.enterFunction(node.name)
         node.body.visit(this)
-        instructions.add(0, MachineInstruction.OPEN_FRAME(telescope.getLocalVarCount(), node.parameters.size))
+        instructions.add(0, MachineInstruction.OPEN_FRAME(telescope.maxLocalCount, node.parameters.size))
         instructions.add(0, MachineInstruction.LABEL(funcs.getFunctionLabel(node.name)))
         funcs.leaveFunction()
 
@@ -72,9 +72,11 @@ class CompilationVisitor: ASTVisitor {
     }
 
     override fun visit(node: ASTReturn) {
+        node.value?.visit(this)
         if (node.value != null) {
             add(MachineInstruction.ST(Location.Global("_")))
         }
+        add(MachineInstruction.LEAVE())
         add(MachineInstruction.RETURN())
     }
 
@@ -112,6 +114,9 @@ class CompilationVisitor: ASTVisitor {
             node.arguments.single().visit(this)
             add(MachineInstruction.WRITE())
         } else {
+            node.arguments.forEach {
+                it.visit(this)
+            }
             add(MachineInstruction.CALL(funcs.getFunctionLabel(node.name)))
             if (node.asExpression) {
                 add(MachineInstruction.LD(Location.Global("_")))
@@ -125,11 +130,11 @@ class CompilationVisitor: ASTVisitor {
     }
 
     override fun visit(node: ASTAssign) {
-        add(MachineInstruction.ST(Location.Global(node.name)))
+        add(MachineInstruction.ST(telescope.getVarPosition(node.name)))
     }
 
     override fun visit(node: ASTVar) {
-        add(MachineInstruction.LD(Location.Global(node.name)))
+        add(MachineInstruction.LD(telescope.getVarPosition(node.name)))
     }
 
     override fun visit(node: ASTIf) {
@@ -254,6 +259,8 @@ class CompilationVisitor: ASTVisitor {
 
     fun completeInstructions(): List<MachineInstruction> {
         val ans = funcDeferer.defineFunctions()
+        ans.add(0, MachineInstruction.JMP("MAIN"))
+        ans.add(MachineInstruction.LABEL("MAIN"))
         ans.addAll(instructions)
         return ans
     }

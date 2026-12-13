@@ -5,6 +5,10 @@ import ru.tsaplev.app.execution.stackMachine.Location
 class CompilationTelescope {
     private val scopes = mutableListOf<CompilationTelescopeFrame>(CompilationTelescopeFrame.Main())
     private val varCounts = mutableListOf<Int>()
+    private val maxVarCounts = mutableListOf<Int>()
+
+    val maxLocalCount
+        get() = maxVarCounts[maxVarCounts.lastIndex]
 
     private fun lastFunctionIndex(): Int {
         for (i in (0..(scopes.lastIndex)).reversed()) {
@@ -18,6 +22,10 @@ class CompilationTelescope {
     fun declareLocalVar(name: String) {
         scopes.last().vars.add(name)
         varCounts[varCounts.lastIndex] += 1
+
+        if (varCounts[varCounts.lastIndex] > maxVarCounts[varCounts.lastIndex]) {
+            maxVarCounts[maxVarCounts.lastIndex] = varCounts[varCounts.lastIndex]
+        }
     }
 
     fun enterLocalScope() {
@@ -31,6 +39,7 @@ class CompilationTelescope {
 
     fun enterFunction(parameters: List<String>) {
         varCounts.add(0)
+        maxVarCounts.add(0)
         scopes.add(CompilationTelescopeFrame.Function(parameters.toMutableList()))
     }
 
@@ -40,6 +49,7 @@ class CompilationTelescope {
 
     fun leaveFunction() {
         varCounts.removeAt(varCounts.lastIndex)
+        maxVarCounts.removeAt(maxVarCounts.lastIndex)
         while (scopes.last() !is CompilationTelescopeFrame.Function) {
             scopes.removeAt(scopes.lastIndex)
         }

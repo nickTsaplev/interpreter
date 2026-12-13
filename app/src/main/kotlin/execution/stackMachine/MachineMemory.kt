@@ -16,7 +16,8 @@ class MachineMemory {
     private val parameters
         get() = mem.last().parameters
 
-
+    public val unnDepth
+        get() = unnamedStack.size
 
     private val unnamedStack = Stack<DataValue>()
     private val globals = mutableMapOf<String, DataValue>()
