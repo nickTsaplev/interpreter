@@ -25,7 +25,14 @@ fun main(args: Array<String>) {
             args[0]
         }
         else -> {
-            System.err.println("Usage: interpreter <program.json|program.in> | ast <program> | stack <stack.json> | compile <program> <output.json> | translate <stack.json> <output.s>")
+            System.err.println("""
+                Usage: interpreter <program.json|program.in>
+                       interpreter ast <program>
+                       interpreter stack <stack.json>
+                       interpreter run [optimize] <program>
+                       interpreter compile [optimize] <program> <stack.json>
+                       interpreter translate <stack.json> <program.s>
+            """.trimIndent())
             return
         }
     }
