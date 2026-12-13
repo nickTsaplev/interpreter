@@ -44,7 +44,7 @@ val compileNativeRuntime by tasks.registering(Exec::class) {
     val output = runtimeObject.get().asFile
     outputs.file(output)
     val sanitizerFlags = if (nativeSanitizers.get()) {
-        listOf("-fsanitize=address,undefined", "-fno-omit-frame-pointer")
+        listOf("-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer")
     } else {
         emptyList()
     }
