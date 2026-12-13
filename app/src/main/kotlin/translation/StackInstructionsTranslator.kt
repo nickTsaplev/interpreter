@@ -3,7 +3,7 @@ package ru.tsaplev.app.translation
 import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 
-/** Emits standalone GNU assembler (Intel syntax) for Linux x86-64. Link with gcc. */
+/** Emits GNU assembler (Intel syntax) for Linux x86-64. Link with the C runtime. */
 class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536) {
     init {
         require(operandStackCapacity > 0) { "Operand stack capacity must be positive" }
@@ -61,9 +61,7 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
                 .Lstack_end:
                 .Lcall_depth: .quad 0
                 .section .rodata
-                .Lerror_message: .asciz "Stack machine runtime error"
                 .Lmatch_error_message: .asciz "Match failed"
-                .Lint_format: .asciz "%d"
                 .section .text
                 .globl main
                 main:
@@ -90,7 +88,7 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
                     is MachineInstruction.CONST -> { emit("mov eax, ${instruction.value}"); push() }
                     is MachineInstruction.STRING -> {
                         require(instruction.value.all { it.code <= 127 }) { "String literals must be ASCII" }
-                        emit("mov rdi, ${instruction.value.length + 8L}\ncall .Lalloc\nmov QWORD PTR [rax], ${instruction.value.length}")
+                        emit("mov rdi, ${instruction.value.length + 8L}\ncall .Lruntime_alloc\nmov QWORD PTR [rax], ${instruction.value.length}")
                         instruction.value.forEachIndexed { i, c -> emit("mov BYTE PTR [rax + ${i + 8}], ${c.code}") }
                         emit("mov rdx, 0x2000000000000\nor rax, rdx"); push()
                     }
@@ -98,7 +96,7 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
                         val size = if (instruction is MachineInstruction.ARRAY) instruction.size else (instruction as MachineInstruction.SEXP).size
                         require(size >= 0) { "Negative collection size" }
                         require(size <= operandStackCapacity) { "Collection exceeds operand stack capacity" }
-                        emit("mov rdi, ${8L + size.toLong() * 8}\ncall .Lalloc\nmov r12, rax")
+                        emit("mov rdi, ${8L + size.toLong() * 8}\ncall .Lruntime_alloc\nmov r12, rax")
                         if (instruction is MachineInstruction.ARRAY) emit("mov QWORD PTR [r12], $size")
                         else emit("mov DWORD PTR [r12], ${tags.getValue((instruction as MachineInstruction.SEXP).name)}\nmov DWORD PTR [r12 + 4], $size")
                         for (i in (0 until size).reversed()) { pop(); emit("mov [r12 + ${8L + 8L * i}], rax") }
@@ -152,8 +150,21 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
                         emitBinaryOperation(instruction.op, index, ::emit)
                         push()
                     }
-                    is MachineInstruction.READ -> emit("call .Lread\ncall .Lpush")
-                    is MachineInstruction.WRITE -> { pop(); emit("mov rdi, rax\ncall .Lwrite\nmov edi, 10\ncall .Lputchar") }
+                    is MachineInstruction.READ -> {
+                        emit("""
+                            lea rdi, [rip + .Lconstructors]
+                            call .Lruntime_read
+                        """)
+                        push()
+                    }
+                    is MachineInstruction.WRITE -> {
+                        pop()
+                        emit("""
+                            mov rdi, rax
+                            lea rsi, [rip + .Lconstructors]
+                            call .Lruntime_write
+                        """)
+                    }
                     is MachineInstruction.MF -> emit("lea rdi, [rip + .Lmatch_error_message]\njmp .Lfail")
                 }
             }
@@ -170,7 +181,8 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
                 pop rbp
                 ret
             """)
-            append(nativeRuntime(tags))
+            emitNativeRuntime(::emit)
+            emitConstructorTable(tags, ::emit)
             emit(".section .note.GNU-stack,\"\",@progbits")
         }
     }
@@ -189,7 +201,7 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
             emit("""
                 mov rdi, rax
                 mov rsi, r13
-                call .Lcompare
+                call .Lruntime_compare
                 test eax, eax
                 set$condition al
                 movzx eax, al

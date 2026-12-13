@@ -25,3 +25,41 @@ tasks.named<JavaExec>("run") {
     workingDir = rootProject.projectDir
     standardInput = System.`in`
 }
+
+val isNativeTarget = System.getProperty("os.name") == "Linux" &&
+    System.getProperty("os.arch") in listOf("amd64", "x86_64")
+val nativeCompiler = providers.environmentVariable("CC").orElse("gcc")
+val nativeSanitizers = providers.gradleProperty("nativeSanitizers").map(String::toBoolean).orElse(false)
+val runtimeSource = layout.projectDirectory.file("src/main/c/runtime.c")
+val runtimeHeader = layout.projectDirectory.file("src/main/c/runtime.h")
+val runtimeObject = layout.buildDirectory.file("native/runtime.o")
+
+val compileNativeRuntime by tasks.registering(Exec::class) {
+    description = "Compiles the reusable Linux x86-64 interpreter runtime"
+    group = "build"
+    onlyIf { isNativeTarget }
+    inputs.files(runtimeSource, runtimeHeader)
+    inputs.property("compiler", nativeCompiler)
+    inputs.property("sanitizers", nativeSanitizers)
+    val output = runtimeObject.get().asFile
+    outputs.file(output)
+    val sanitizerFlags = if (nativeSanitizers.get()) {
+        listOf("-fsanitize=address,undefined", "-fno-omit-frame-pointer")
+    } else {
+        emptyList()
+    }
+    commandLine(listOf(nativeCompiler.get(), "-std=c11", "-O2", "-Wall", "-Wextra") +
+        sanitizerFlags + listOf("-c", runtimeSource.asFile.path, "-o", output.path))
+    doFirst { output.parentFile.mkdirs() }
+}
+
+if (isNativeTarget) {
+    tasks.named("assemble") { dependsOn(compileNativeRuntime) }
+    tasks.test {
+        dependsOn(compileNativeRuntime)
+        inputs.file(runtimeObject)
+        systemProperty("native.cc", nativeCompiler.get())
+        systemProperty("native.runtime", runtimeObject.get().asFile.path)
+        systemProperty("native.sanitizers", nativeSanitizers.get())
+    }
+}

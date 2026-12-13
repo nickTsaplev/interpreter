@@ -1,4 +1,5 @@
-import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.condition.EnabledOnOs
+import org.junit.jupiter.api.condition.OS
 import ru.tsaplev.app.JSONToStackInstructions
 import ru.tsaplev.app.translation.StackInstructionsTranslator
 import java.nio.file.Files
@@ -7,15 +8,18 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
+@EnabledOnOs(value = [OS.LINUX], architectures = ["amd64", "x86_64"])
 class NativeTranslationTest {
     private fun runNative(program: String, input: String = "", capacity: Int = 65536): Pair<Int, String> {
-        assumeTrue(ProcessBuilder("sh", "-c", "command -v gcc").start().waitFor() == 0)
         val directory = Files.createTempDirectory("native-translation").toFile()
         try {
             val source = directory.resolve("program.s")
             val executable = directory.resolve("program")
             source.writeText(StackInstructionsTranslator(capacity).translate(JSONToStackInstructions(program)))
-            val compiler = ProcessBuilder("gcc", source.path, "-o", executable.path).redirectErrorStream(true).start()
+            val command = listOf(System.getProperty("native.cc"), source.path, System.getProperty("native.runtime"))
+                .plus(if (java.lang.Boolean.getBoolean("native.sanitizers")) listOf("-fsanitize=address,undefined") else emptyList())
+                .plus(listOf("-o", executable.path))
+            val compiler = ProcessBuilder(command).redirectErrorStream(true).start()
             val diagnostics = compiler.inputStream.bufferedReader().readText()
             assertEquals(0, compiler.waitFor(), diagnostics)
             val process = ProcessBuilder(executable.path).redirectErrorStream(true).start()
