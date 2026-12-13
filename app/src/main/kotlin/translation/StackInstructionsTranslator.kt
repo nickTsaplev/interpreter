@@ -147,10 +147,10 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
                         emit("mov eax, ecx"); push()
                     }
                     is MachineInstruction.BINOP -> {
-                        val operations = listOf("+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!=", "&&", "||", "!!")
-                        require(instruction.op in operations) { "Unknown binary operator: ${instruction.op}" }
-                        pop("r13"); pop("r12")
-                        emit("mov edi, ${operations.indexOf(instruction.op)}\ncall .Lbinop"); push()
+                        pop("r13")
+                        pop()
+                        emitBinaryOperation(instruction.op, index, ::emit)
+                        push()
                     }
                     is MachineInstruction.READ -> emit("call .Lread\ncall .Lpush")
                     is MachineInstruction.WRITE -> { pop(); emit("mov rdi, rax\ncall .Lwrite\nmov edi, 10\ncall .Lputchar") }
@@ -172,6 +172,70 @@ class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536)
             """)
             append(nativeRuntime(tags))
             emit(".section .note.GNU-stack,\"\",@progbits")
+        }
+    }
+
+    private fun emitBinaryOperation(operator: String, index: Int, emit: (String) -> Unit) {
+        val condition = when (operator) {
+            "<" -> "l"
+            "<=" -> "le"
+            ">" -> "g"
+            ">=" -> "ge"
+            "==" -> "e"
+            "!=" -> "ne"
+            else -> null
+        }
+        if (condition != null) {
+            emit("""
+                mov rdi, rax
+                mov rsi, r13
+                call .Lcompare
+                test eax, eax
+                set$condition al
+                movzx eax, al
+            """)
+            return
+        }
+
+        emit("""
+            call .Lint
+            mov rcx, r13
+            shr rcx, 32
+            jnz .Lerror
+        """)
+        when (operator) {
+            "+" -> emit("add eax, r13d")
+            "-" -> emit("sub eax, r13d")
+            "*" -> emit("imul eax, r13d")
+            "/", "%" -> {
+                emit("""
+                    test r13d, r13d
+                    jz .Lerror
+                    cmp eax, 0x80000000
+                    jne .Ldivide$index
+                    cmp r13d, -1
+                    jne .Ldivide$index
+                    xor edx, edx
+                    jmp .Lquotient$index
+                    .Ldivide$index:
+                    cdq
+                    idiv r13d
+                    .Lquotient$index:
+                """)
+                if (operator == "%") emit("mov eax, edx")
+            }
+            "&&", "||", "!!" -> {
+                val instruction = if (operator == "&&") "and" else "or"
+                emit("""
+                    test eax, eax
+                    setne al
+                    test r13d, r13d
+                    setne cl
+                    $instruction al, cl
+                    movzx eax, al
+                """)
+            }
+            else -> throw IllegalArgumentException("Unknown binary operator: $operator")
         }
     }
 }
