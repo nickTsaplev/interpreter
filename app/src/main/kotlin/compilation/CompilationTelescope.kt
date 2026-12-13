@@ -4,27 +4,20 @@ import ru.tsaplev.app.execution.stackMachine.Location
 
 class CompilationTelescope {
     private val scopes = mutableListOf<CompilationTelescopeFrame>(CompilationTelescopeFrame.Main())
-    private val varCounts = mutableListOf<Int>()
     private val maxVarCounts = mutableListOf<Int>()
 
     val maxLocalCount
-        get() = maxVarCounts[maxVarCounts.lastIndex]
+        get() = maxVarCounts.last()
 
-    private fun lastFunctionIndex(): Int {
-        for (i in (0..(scopes.lastIndex)).reversed()) {
-            if (scopes[i] is CompilationTelescopeFrame.Function) {
-                return i;
-            }
-        }
-        return -1
-    }
+    private fun lastFunctionIndex() = scopes.indexOfLast { it is CompilationTelescopeFrame.Function }
 
-    fun declareLocalVar(name: String) {
+    fun declareVariable(name: String) {
         scopes.last().vars.add(name)
-        varCounts[varCounts.lastIndex] += 1
-
-        if (varCounts[varCounts.lastIndex] > maxVarCounts[varCounts.lastIndex]) {
-            maxVarCounts[maxVarCounts.lastIndex] = varCounts[varCounts.lastIndex]
+        val function = lastFunctionIndex()
+        if (function >= 0) {
+            val localCount = (function..scopes.lastIndex).sumOf { scopes[it].vars.size }
+            val frame = maxVarCounts.lastIndex
+            maxVarCounts[frame] = maxOf(maxVarCounts[frame], localCount)
         }
     }
 
@@ -33,52 +26,40 @@ class CompilationTelescope {
     }
 
     fun leaveScope() {
-
-        scopes.removeAt(scopes.lastIndex)
+        scopes.removeLast()
     }
 
     fun enterFunction(parameters: List<String>) {
-        varCounts.add(0)
         maxVarCounts.add(0)
-        scopes.add(CompilationTelescopeFrame.Function(parameters.toMutableList()))
-    }
-
-    fun getLocalVarCount(): Int {
-        return varCounts.last()
+        scopes.add(CompilationTelescopeFrame.Function(parameters))
     }
 
     fun leaveFunction() {
-        varCounts.removeAt(varCounts.lastIndex)
-        maxVarCounts.removeAt(maxVarCounts.lastIndex)
-        while (scopes.last() !is CompilationTelescopeFrame.Function) {
-            scopes.removeAt(scopes.lastIndex)
-        }
+        maxVarCounts.removeLast()
+        scopes.removeLast()
     }
 
     fun getVarPosition(name: String): Location {
-        val funIdx = lastFunctionIndex()
-        if (funIdx == -1) {
-            return Location.Global("_".repeat(scopes.size) + name)
-        }
-
-        val idx = (scopes[funIdx] as CompilationTelescopeFrame.Function).parameters.indexOf(name)
-        if (idx != -1) {
-            return Location.Parameter(idx)
-        }
-
-        var acc = 0;
-        for (j in funIdx..(scopes.lastIndex)) {
-            val idx = scopes[j].vars.indexOf(name)
-            if (idx != -1) {
-                return Location.Local(acc + idx)
+        val function = lastFunctionIndex()
+        if (function >= 0) {
+            for (scope in scopes.lastIndex downTo function) {
+                val index = scopes[scope].vars.indexOf(name)
+                if (index >= 0) {
+                    val offset = (function until scope).sumOf { scopes[it].vars.size }
+                    return Location.Local(offset + index)
+                }
             }
-            acc += scopes[j].vars.size
+            val parameter = (scopes[function] as CompilationTelescopeFrame.Function).parameters.indexOf(name)
+            if (parameter >= 0) return Location.Parameter(parameter)
         }
 
-        throw IllegalStateException("Var not declared before use!");
+        val firstFunction = scopes.indexOfFirst { it is CompilationTelescopeFrame.Function }
+        val topLevel = if (firstFunction < 0) scopes.lastIndex else firstFunction - 1
+        for (scope in topLevel downTo 0) {
+            if (name in scopes[scope].vars) return Location.Global("_".repeat(scope) + name)
+        }
+        return Location.Global(name)
     }
 
-    fun inFunction(): Boolean {
-        return scopes.any { it is CompilationTelescopeFrame.Function }
-    }
+    fun inFunction(): Boolean = maxVarCounts.isNotEmpty()
 }

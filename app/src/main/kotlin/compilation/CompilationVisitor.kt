@@ -1,5 +1,6 @@
 package ru.tsaplev.app.compilation
 
+import ru.tsaplev.app.ASTNode
 import ru.tsaplev.app.ASTVisitor
 import ru.tsaplev.app.ASTreeNodes.ASTVarDecl
 import ru.tsaplev.app.ASTreeNodes.ASTScope
@@ -62,6 +63,7 @@ class CompilationVisitor: ASTVisitor {
         telescope.enterFunction(node.parameters)
         funcs.enterFunction(node.name)
         node.body.visit(this)
+        emitReturn(null)
         instructions.add(0, MachineInstruction.OPEN_FRAME(telescope.maxLocalCount, node.parameters.size))
         instructions.add(0, MachineInstruction.LABEL(funcs.getFunctionLabel(node.name)))
         funcs.leaveFunction()
@@ -72,10 +74,13 @@ class CompilationVisitor: ASTVisitor {
     }
 
     override fun visit(node: ASTReturn) {
-        node.value?.visit(this)
-        if (node.value != null) {
-            add(MachineInstruction.ST(Location.Global("_")))
-        }
+        require(telescope.inFunction()) { "Return outside a function" }
+        emitReturn(node.value)
+    }
+
+    private fun emitReturn(value: ASTNode?) {
+        if (value == null) add(MachineInstruction.CONST(0)) else value.visit(this)
+        add(MachineInstruction.ST(Location.Global("_")))
         add(MachineInstruction.LEAVE())
         add(MachineInstruction.RETURN())
     }
@@ -88,12 +93,8 @@ class CompilationVisitor: ASTVisitor {
 
     override fun visit(node: ASTVarDecl) {
         node.initialValue.visit(this)
-        if (telescope.inFunction()) {
-            telescope.declareLocalVar(node.name)
-            add(MachineInstruction.ST(telescope.getVarPosition(node.name)))
-        } else {
-            add(MachineInstruction.ST(Location.Global(node.name)))
-        }
+        telescope.declareVariable(node.name)
+        add(MachineInstruction.ST(telescope.getVarPosition(node.name)))
     }
 
     override fun visit(node: ASTBinOP) {
@@ -114,10 +115,11 @@ class CompilationVisitor: ASTVisitor {
             node.arguments.single().visit(this)
             add(MachineInstruction.WRITE())
         } else {
+            val label = funcs.getFunctionLabel(node.name)
             node.arguments.forEach {
                 it.visit(this)
             }
-            add(MachineInstruction.CALL(funcs.getFunctionLabel(node.name)))
+            add(MachineInstruction.CALL(label))
             if (node.asExpression) {
                 add(MachineInstruction.LD(Location.Global("_")))
             }
@@ -126,7 +128,7 @@ class CompilationVisitor: ASTVisitor {
 
     override fun visit(node: ASTRead) {
         add(MachineInstruction.READ())
-        add(MachineInstruction.ST(Location.Global(node.varName)))
+        add(MachineInstruction.ST(telescope.getVarPosition(node.varName)))
     }
 
     override fun visit(node: ASTAssign) {
@@ -231,7 +233,7 @@ class CompilationVisitor: ASTVisitor {
                     add(MachineInstruction.CONST(index))
                     add(MachineInstruction.ELEM())
                 }
-                telescope.declareLocalVar(binding.key)
+                telescope.declareVariable(binding.key)
                 add(MachineInstruction.ST(telescope.getVarPosition(binding.key)))
             }
             add(MachineInstruction.DROP())
