@@ -55,16 +55,15 @@ class NativeTranslationTest {
     }
 
     @Test
-    fun referencesPatternsConcatenationAndComparison() {
+    fun referencesPatternsAndComparison() {
         val program = """[
             {"STRING":"abc"},"DUP",{"ST":"alias"},{"CONST":1},{"CONST":90},"SET",
-            {"LD":"alias"},"WRITE",{"STRING":"n="},{"CONST":-42},{"BINOP":"+"},"WRITE",
-            {"CONST":1},{"ARRAY":1},{"CONST":2},{"ARRAY":1},{"BINOP":"+"},"WRITE",
+            {"LD":"alias"},"WRITE",
             {"CONST":7},{"SEXP":["node",1]},"DUP",{"PATT":"Tag node 1"},"WRITE","WRITE",
             {"STRING":"abc"},{"STRING":"abd"},{"BINOP":"<"},"WRITE",
             {"CONST":-2147483648},{"CONST":-1},{"BINOP":"/"},"WRITE"
         ]"""
-        assertEquals(0 to "aZc\nn=-42\n[1; 2]\n1\nnode(7)\n1\n-2147483648\n", runNative(program))
+        assertEquals(0 to "aZc\n1\nnode(7)\n1\n-2147483648\n", runNative(program))
     }
 
     @Test

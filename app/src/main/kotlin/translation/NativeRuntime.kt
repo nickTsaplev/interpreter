@@ -215,10 +215,6 @@ internal fun nativeRuntime(tags: Map<String, Int>): String = buildString {
         ret
         .Larithmetic:
         mov rax, r12
-        shr rax, 48
-        test eax, eax
-        jnz .Lconcat
-        mov rax, r12
         call .Lint
         mov rax, r13
         call .Lint
@@ -271,90 +267,6 @@ internal fun nativeRuntime(tags: Map<String, Int>): String = buildString {
         mov eax, edx
         .Ldivide_done:
         mov eax, eax
-        ret
-
-        .Lconcat:
-        test edi, edi
-        jnz .Lerror
-        push rbx
-        push rbp
-        mov ebx, eax
-        cmp ebx, 1
-        je .Lconcat_type
-        cmp ebx, 2
-        jne .Lerror
-        .Lconcat_type:
-        mov rax, r13
-        shr rax, 48
-        cmp eax, ebx
-        je .Lconcat_ready
-        test eax, eax
-        jnz .Lerror
-        cmp ebx, 2
-        jne .Lerror
-        # Convert the integer suffix to an allocated ASCII string.
-        sub rsp, 32
-        mov rdi, rsp
-        mov esi, 32
-        lea rdx, [rip + .Lint_format]
-        mov ecx, r13d
-        call .Lsnprintf
-        mov ebp, eax
-        lea rdi, [rax + 8]
-        call .Lalloc
-        mov [rax], rbp
-        lea rdi, [rax + 8]
-        mov rsi, rsp
-        mov ecx, ebp
-        rep movsb
-        add rsp, 32
-        mov r13, rax
-        mov rdx, 0x2000000000000
-        or r13, rdx
-        .Lconcat_ready:
-        shl r12, 16
-        shr r12, 16
-        shl r13, 16
-        shr r13, 16
-        mov rbp, [r12]
-        add rbp, [r13]
-        mov rdi, rbp
-        cmp ebx, 2
-        je .Lconcat_allocate
-        shl rdi, 3
-        .Lconcat_allocate:
-        add rdi, 8
-        call .Lalloc
-        mov [rax], rbp
-        lea rdi, [rax + 8]
-        lea rsi, [r12 + 8]
-        mov rcx, [r12]
-        cmp ebx, 2
-        je .Lconcat_first
-        shl rcx, 3
-        .Lconcat_first:
-        rep movsb
-        lea rsi, [r13 + 8]
-        mov rcx, [r13]
-        cmp ebx, 2
-        je .Lconcat_second
-        shl rcx, 3
-        .Lconcat_second:
-        rep movsb
-        mov edx, ebx
-        shl rdx, 48
-        or rax, rdx
-        pop rbp
-        pop rbx
-        ret
-        .Lsnprintf:
-        push rbp
-        mov rbp, rsp
-        and rsp, -16
-        xor eax, eax
-        call snprintf@PLT
-        mov rsp, rbp
-        pop rbp
         ret
 
         # Print a value without a trailing newline.

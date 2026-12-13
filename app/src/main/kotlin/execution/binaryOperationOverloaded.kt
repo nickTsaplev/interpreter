@@ -58,26 +58,5 @@ fun binaryOperationOverloaded(operand: String, left: DataValue, right: DataValue
         return DataValue.IntValue(binaryOperation(operand, left.value, right.value))
     }
 
-    if (left is DataValue.StringValue && right is DataValue.StringValue) {
-        return when (operand) {
-            "+" -> DataValue.StringValue(left.value + right.value)
-            else -> throw IllegalArgumentException("Unknown binary string operation: $operand")
-        }
-    }
-
-    if (left is DataValue.StringValue && right is DataValue.IntValue) {
-        return when (operand) {
-            "+" -> DataValue.StringValue(left.value + right.value.toString())
-            else -> throw IllegalArgumentException("Unknown binary string operation: $operand")
-        }
-    }
-
-    if (left is DataValue.ArrayValue && right is DataValue.ArrayValue) {
-        return when (operand) {
-            "+" -> DataValue.ArrayValue((left.elems + right.elems).toMutableList())
-            else -> throw IllegalArgumentException("Unknown binary string operation: $operand")
-        }
-    }
-
     throw IllegalArgumentException("Differing $operand types: $left and $right")
 }

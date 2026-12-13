@@ -46,15 +46,6 @@ class StringArrayInterpreterTest {
             ASTFuncCall("write", ASTElem(ASTVar("values"), ASTConst(int(1)))),
             ASTFuncCall("write", ASTLength(ASTVar("values"))),
             ASTFuncCall("write", ASTLength(ASTString("hello"))),
-            ASTFuncCall("write", ASTBinOP("+", ASTString("hello"), ASTString(" world"))),
-            ASTFuncCall(
-                "write",
-                ASTBinOP(
-                    "+",
-                    ASTVar("values"),
-                    ASTArray(listOf(ASTConst(int(3))))
-                )
-            ),
             ASTFuncCall("write", ASTBinOP("<", ASTString("abc"), ASTString("abd")))
         )
 
@@ -66,8 +57,6 @@ class StringArrayInterpreterTest {
                 string("new"),
                 int(2),
                 int(5),
-                string("hello world"),
-                array(int(1), string("new"), int(3)),
                 int(1)
             ),
             io.output
