@@ -9,12 +9,12 @@
 ```sh
 ./gradlew :app:run --args='compile examples/nested_array_sum.json stack.json'
 ./gradlew :app:run --args='translate stack.json program.s'
-gcc -std=c11 -O2 -Wall -Wextra -c app/src/main/c/runtime.c -o runtime.o
+gcc -std=c11 -O2 -Wall -Wextra -fPIC -c app/src/main/c/runtime.c -o runtime.o
 gcc program.s runtime.o -o program
 ./program
 ```
 
-Один `runtime.o` можно линковать с разными сгенерированными программами. Gradle на Linux x86-64 также собирает его задачей `./gradlew :app:compileNativeRuntime`. Объектный файл создаётся в `app/build/native/runtime.o`. Компилятор можно задать через `CC`.
+Один `runtime.o` можно линковать с разными сгенерированными программами, включая позиционно-независимые исполняемые файлы (PIE). Gradle на Linux x86-64 также собирает его задачей `./gradlew :app:compileNativeRuntime`. Объектный файл создаётся в `app/build/native/runtime.o`. Компилятор можно задать через `CC`.
 
 Тот же AST запускается напрямую через `./gradlew :app:run --args='ast examples/nested_array_sum.json'` или компилируется и выполняется на стековой машине через `./gradlew :app:run --args='run examples/nested_array_sum.json'`. Для уже скомпилированных инструкций используется `./gradlew :app:run --args='stack stack.json'`.
 

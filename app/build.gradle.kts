@@ -48,7 +48,7 @@ val compileNativeRuntime by tasks.registering(Exec::class) {
     } else {
         emptyList()
     }
-    commandLine(listOf(nativeCompiler.get(), "-std=c11", "-O2", "-Wall", "-Wextra") +
+    commandLine(listOf(nativeCompiler.get(), "-std=c11", "-O2", "-Wall", "-Wextra", "-fPIC") +
         sanitizerFlags + listOf("-c", runtimeSource.asFile.path, "-o", output.path))
     doFirst { output.parentFile.mkdirs() }
 }
