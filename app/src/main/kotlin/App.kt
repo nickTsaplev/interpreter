@@ -6,11 +6,13 @@ import ru.tsaplev.app.execution.ExecutionVisitor
 import ru.tsaplev.app.execution.StandardDataIO
 import ru.tsaplev.app.compilation.optimize
 import ru.tsaplev.app.execution.stackMachine.StackMachine
+import ru.tsaplev.app.translation.StackInstructionsTranslator
 import java.io.File
 
 fun main(args: Array<String>) {
     var optimize = false
     val mode = when {
+        args.size == 3 && args[0] == "translate" -> "translate"
         args.size == 1 -> "ast"
         args.size == 2 && (args[0] == "ast" || args[0] == "stack" || args[0] == "run") -> args[0]
         args.size == 3 && (args[0] == "compile") -> args[0]
@@ -23,11 +25,17 @@ fun main(args: Array<String>) {
             args[0]
         }
         else -> {
-            System.err.println("Usage: interpreter <program.json|program.in> | ast <program> | stack <stack.json> | compile <program> <output.json>")
+            System.err.println("Usage: interpreter <program.json|program.in> | ast <program> | stack <stack.json> | compile <program> <output.json> | translate <stack.json> <output.s>")
             return
         }
     }
     val inputPath = if (args.size == 1) args[0] else if (args.size == 4) args[2] else args[1]
+
+    if (mode == "translate") {
+        val instructions = JSONToStackInstructions(File(inputPath).readText(Charsets.UTF_8))
+        File(args[2]).writeText(StackInstructionsTranslator().translate(instructions))
+        return
+    }
 
     if (mode == "ast") {
         val text = File(inputPath).readText(Charsets.UTF_8)

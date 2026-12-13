@@ -1,23 +1,177 @@
 package ru.tsaplev.app.translation
 
+import ru.tsaplev.app.execution.stackMachine.Location
 import ru.tsaplev.app.execution.stackMachine.MachineInstruction
 
-class StackInstructionsTranslator {
-    fun translate(instructions: List<MachineInstruction>): String =
-        buildString {
-            instructions.forEach {
-                when (it) {
-                    is MachineInstruction.LABEL -> {
-                        append(".{${it.label}:\n")
+/** Emits standalone GNU assembler (Intel syntax) for Linux x86-64. Link with gcc. */
+class StackInstructionsTranslator(private val operandStackCapacity: Int = 65536) {
+    init {
+        require(operandStackCapacity > 0) { "Operand stack capacity must be positive" }
+    }
+
+    fun mapSExpressionTags(instructions: List<MachineInstruction>): Map<String, Int> =
+        instructions.filterIsInstance<MachineInstruction.SEXP>().map { it.name }
+            .plus(instructions.filterIsInstance<MachineInstruction.PATT>().mapNotNull {
+                if (it.pattern in listOf("int", "string", "array", "sexp")) null
+                else it.pattern.split(' ').also { fields ->
+                    require(fields.size == 3 && fields[2].toIntOrNull()?.let { n -> n >= 0 } == true) {
+                        "Invalid pattern: ${it.pattern}"
                     }
+                }[1]
+            }).distinct().sorted().withIndex().associate { it.value to it.index }
 
-
-                    is MachineInstruction.RETURN -> {} // Unsupported
-                    is MachineInstruction.JNZ -> {
-
-                    }
-                    else -> {}
+    fun translate(instructions: List<MachineInstruction>): String {
+        val names = (mapSExpressionTags(instructions).keys + listOf("cons", "nil")).sorted()
+        val tags = names.withIndex().associate { it.value to it.index }
+        val labels = instructions.withIndex().filter { it.value is MachineInstruction.LABEL }
+            .associate { (it.value as MachineInstruction.LABEL).label to it.index }
+        val globals = instructions.mapNotNull {
+            when (it) {
+                is MachineInstruction.LD -> it.loc as? Location.Global
+                is MachineInstruction.ST -> it.loc as? Location.Global
+                else -> null
+            }
+        }.map { it.name }.distinct().withIndex().associate { it.value to it.index }
+        fun target(name: String) = ".Lins${requireNotNull(labels[name]) { "Unknown label: $name" }}"
+        return buildString {
+            fun emit(text: String) { appendLine(text.trimIndent()) }
+            fun pop(register: String = "rax") {
+                emit("call .Lpop")
+                if (register != "rax") emit("mov $register, rax")
+            }
+            fun push() { emit("call .Lpush") }
+            fun slot(location: Location): String = when (location) {
+                is Location.Global -> "[r14 - ${8 * (globals.getValue(location.name) + 1)}]"
+                is Location.Local -> {
+                    require(location.index >= 0)
+                    emit("test rbp, rbp\njz .Lerror\ncmp QWORD PTR [rbp - 8], ${location.index}\njbe .Lerror")
+                    "[rbp - ${32L + 8L * location.index}]"
+                }
+                is Location.Parameter -> {
+                    require(location.index >= 0)
+                    emit("test rbp, rbp\njz .Lerror\ncmp QWORD PTR [rbp - 16], ${location.index}\njbe .Lerror\nmov rdx, [rbp - 8]\nneg rdx\nlea rdx, [rbp + rdx * 8]")
+                    "[rdx - ${32L + 8L * location.index}]"
                 }
             }
+            emit("""
+                .intel_syntax noprefix
+                .section .bss
+                .balign 16
+                .Lstack: .zero ${operandStackCapacity.toLong() * 8}
+                .Lstack_end:
+                .Lcall_depth: .quad 0
+                .section .rodata
+                .Lerror_message: .asciz "Stack machine runtime error"
+                .Lmatch_error_message: .asciz "Match failed"
+                .Lint_format: .asciz "%d"
+                .section .text
+                .globl main
+                main:
+                push rbp
+                mov rbp, rsp
+                push r12
+                push r13
+                push r14
+                push r15
+                push rbx
+                mov r14, rsp
+                sub rsp, ${(globals.size * 8 + 15) / 16 * 16}
+                mov rdi, rsp
+                mov ecx, ${(globals.size * 8 + 15) / 16 * 2}
+                mov rax, -1
+                rep stosq
+                lea r15, [rip + .Lstack]
+                xor ebp, ebp
+                xor ebx, ebx
+            """)
+            instructions.forEachIndexed { index, instruction ->
+                emit(".Lins$index:")
+                when (instruction) {
+                    is MachineInstruction.CONST -> { emit("mov eax, ${instruction.value}"); push() }
+                    is MachineInstruction.STRING -> {
+                        require(instruction.value.all { it.code <= 127 }) { "String literals must be ASCII" }
+                        emit("mov rdi, ${instruction.value.length + 8L}\ncall .Lalloc\nmov QWORD PTR [rax], ${instruction.value.length}")
+                        instruction.value.forEachIndexed { i, c -> emit("mov BYTE PTR [rax + ${i + 8}], ${c.code}") }
+                        emit("mov rdx, 0x2000000000000\nor rax, rdx"); push()
+                    }
+                    is MachineInstruction.ARRAY, is MachineInstruction.SEXP -> {
+                        val size = if (instruction is MachineInstruction.ARRAY) instruction.size else (instruction as MachineInstruction.SEXP).size
+                        require(size >= 0) { "Negative collection size" }
+                        require(size <= operandStackCapacity) { "Collection exceeds operand stack capacity" }
+                        emit("mov rdi, ${8L + size.toLong() * 8}\ncall .Lalloc\nmov r12, rax")
+                        if (instruction is MachineInstruction.ARRAY) emit("mov QWORD PTR [r12], $size")
+                        else emit("mov DWORD PTR [r12], ${tags.getValue((instruction as MachineInstruction.SEXP).name)}\nmov DWORD PTR [r12 + 4], $size")
+                        for (i in (0 until size).reversed()) { pop(); emit("mov [r12 + ${8L + 8L * i}], rax") }
+                        val tag = if (instruction is MachineInstruction.ARRAY) 1 else 3
+                        emit("mov rax, r12\nmov rdx, ${tag.toLong() shl 48}\nor rax, rdx"); push()
+                    }
+                    is MachineInstruction.DUP -> { pop(); push(); push() }
+                    is MachineInstruction.DROP -> pop()
+                    is MachineInstruction.LD -> { val address = slot(instruction.loc); emit("mov rax, $address\ncmp rax, -1\nje .Lerror"); push() }
+                    is MachineInstruction.ST -> { pop("r13"); val address = slot(instruction.loc); emit("mov $address, r13") }
+                    is MachineInstruction.LABEL, is MachineInstruction.SCOPE, is MachineInstruction.ENTER -> Unit
+                    is MachineInstruction.JMP -> emit("jmp ${target(instruction.label)}")
+                    is MachineInstruction.JZ -> { pop(); emit("call .Lint\ntest eax, eax\njz ${target(instruction.label)}") }
+                    is MachineInstruction.JNZ -> { pop(); emit("call .Lint\ntest eax, eax\njnz ${target(instruction.label)}") }
+                    is MachineInstruction.CALL -> emit("""
+                        push rbx
+                        mov rbx, rbp
+                        inc QWORD PTR [rip + .Lcall_depth]
+                        call ${target(instruction.name)}
+                        dec QWORD PTR [rip + .Lcall_depth]
+                        pop rbx
+                    """)
+                    is MachineInstruction.OPEN_FRAME -> {
+                        val count = instruction.localCount.toLong() + instruction.parameterCount
+                        require(count <= (Int.MAX_VALUE - 48L) / 8) { "Frame too large" }
+                        emit("cmp rbp, rbx\njne .Lerror\npush rbp\nmov rbp, rsp\nsub rsp, ${24 + count * 8}\nmov QWORD PTR [rbp - 8], ${instruction.localCount}\nmov QWORD PTR [rbp - 16], ${instruction.parameterCount}")
+                        for (i in 0 until instruction.localCount) emit("mov QWORD PTR [rbp - ${32L + i * 8L}], -1")
+                        for (i in (0 until instruction.parameterCount).reversed()) {
+                            pop(); emit("mov [rbp - ${32L + (instruction.localCount.toLong() + i) * 8}], rax")
+                        }
+                    }
+                    is MachineInstruction.LEAVE -> emit("cmp rbp, rbx\nje .Lerror\nleave")
+                    is MachineInstruction.RETURN -> emit("cmp QWORD PTR [rip + .Lcall_depth], 0\nje .Lerror\ncmp rbp, rbx\njne .Lerror\nret")
+                    is MachineInstruction.ELEM -> emit("call .Lelem\ncall .Lpush")
+                    is MachineInstruction.SET -> emit("call .Lpop\nmov r13, rax\ncall .Lelem_address\ncmp ecx, 2\nje .Lset_char$index\nmov [rdx], r13\njmp .Lset_done$index\n.Lset_char$index:\nmov rax, r13\ncall .Lint\ncmp eax, 127\nja .Lerror\nmov [rdx], al\n.Lset_done$index:")
+                    is MachineInstruction.LENGTH -> { pop(); emit("call .Llength\nmov eax, edx"); push() }
+                    is MachineInstruction.PATT -> {
+                        pop()
+                        val type = listOf("int", "array", "string", "sexp").indexOf(instruction.pattern)
+                        emit("mov rdx, rax\nshr rdx, 48\nxor ecx, ecx")
+                        if (type >= 0) emit("cmp edx, $type\nsete cl")
+                        else {
+                            val fields = instruction.pattern.split(' ')
+                            emit("cmp edx, 3\njne .Lpatt$index\nshl rax, 16\nshr rax, 16\ncmp DWORD PTR [rax], ${tags.getValue(fields[1])}\njne .Lpatt$index\ncmp DWORD PTR [rax + 4], ${fields[2].toInt()}\nsete cl\n.Lpatt$index:")
+                        }
+                        emit("mov eax, ecx"); push()
+                    }
+                    is MachineInstruction.BINOP -> {
+                        val operations = listOf("+", "-", "*", "/", "%", "<", "<=", ">", ">=", "==", "!=", "&&", "||", "!!")
+                        require(instruction.op in operations) { "Unknown binary operator: ${instruction.op}" }
+                        pop("r13"); pop("r12")
+                        emit("mov edi, ${operations.indexOf(instruction.op)}\ncall .Lbinop"); push()
+                    }
+                    is MachineInstruction.READ -> emit("call .Lread\ncall .Lpush")
+                    is MachineInstruction.WRITE -> { pop(); emit("mov rdi, rax\ncall .Lwrite\nmov edi, 10\ncall .Lputchar") }
+                    is MachineInstruction.MF -> emit("lea rdi, [rip + .Lmatch_error_message]\njmp .Lfail")
+                }
+            }
+            emit("""
+                cmp QWORD PTR [rip + .Lcall_depth], 0
+                jne .Lerror
+                xor eax, eax
+                mov rsp, r14
+                pop rbx
+                pop r15
+                pop r14
+                pop r13
+                pop r12
+                pop rbp
+                ret
+            """)
+            append(nativeRuntime(tags))
+            emit(".section .note.GNU-stack,\"\",@progbits")
         }
+    }
 }
