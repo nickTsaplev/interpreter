@@ -110,7 +110,7 @@ class StringArrayInterpreterTest {
         val compiler = CompilationVisitor()
         ast.visit(compiler)
         val compiledIO = DataIOMock()
-        StackMachine().run(compiler.instructions, compiledIO)
+        StackMachine().run(compiler.completeInstructions(), compiledIO)
 
         assertEquals(listOf<DataValue>(int(15)), directIO.output)
         assertEquals(directIO.output, compiledIO.output)
