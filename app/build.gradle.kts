@@ -37,7 +37,7 @@ val runtimeObject = layout.buildDirectory.file("native/runtime.o")
 val compileNativeRuntime by tasks.registering(Exec::class) {
     description = "Compiles the reusable Linux x86-64 interpreter runtime"
     group = "build"
-    onlyIf { isNativeTarget }
+    enabled = isNativeTarget
     inputs.files(runtimeSource, runtimeHeader)
     inputs.property("compiler", nativeCompiler)
     inputs.property("sanitizers", nativeSanitizers)
