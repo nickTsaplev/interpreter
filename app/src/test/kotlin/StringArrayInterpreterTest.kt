@@ -14,6 +14,7 @@ import ru.tsaplev.app.ASTreeNodes.ASTString
 import ru.tsaplev.app.ASTreeNodes.ASTVar
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
 import ru.tsaplev.app.compilation.CompilationVisitor
+import ru.tsaplev.app.compilation.optimize
 import ru.tsaplev.app.execution.DataIO
 import ru.tsaplev.app.execution.DataValue
 import ru.tsaplev.app.execution.ExecutionVisitor
@@ -21,6 +22,7 @@ import ru.tsaplev.app.execution.parseDataValue
 import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
 private class DataIOMock(input: List<DataValue> = emptyList()): DataIO {
@@ -46,15 +48,6 @@ class StringArrayInterpreterTest {
             ASTFuncCall("write", ASTElem(ASTVar("values"), ASTConst(int(1)))),
             ASTFuncCall("write", ASTLength(ASTVar("values"))),
             ASTFuncCall("write", ASTLength(ASTString("hello"))),
-            ASTFuncCall("write", ASTBinOP("+", ASTString("hello"), ASTString(" world"))),
-            ASTFuncCall(
-                "write",
-                ASTBinOP(
-                    "+",
-                    ASTVar("values"),
-                    ASTArray(listOf(ASTConst(int(3))))
-                )
-            ),
             ASTFuncCall("write", ASTBinOP("<", ASTString("abc"), ASTString("abd")))
         )
 
@@ -66,8 +59,6 @@ class StringArrayInterpreterTest {
                 string("new"),
                 int(2),
                 int(5),
-                string("hello world"),
-                array(int(1), string("new"), int(3)),
                 int(1)
             ),
             io.output
@@ -84,6 +75,25 @@ class StringArrayInterpreterTest {
             ),
             parseDataValue("[-2; [3, \"a; b\"]; plain text]")
         )
+    }
+
+    @Test
+    fun additionRejectsConcatenationInBothInterpreters() {
+        val text = ASTString("text")
+        val number = ASTConst(int(1))
+        val array = ASTArray(emptyList())
+        for ((left, right) in listOf(text to text, text to number, number to text, array to array, text to array)) {
+            val program = ASTFuncCall("write", ASTBinOP("+", left, right))
+            assertFailsWith<IllegalArgumentException> { program.visit(ExecutionVisitor(DataIOMock())) }
+
+            val compiler = CompilationVisitor()
+            program.visit(compiler)
+            val instructions = compiler.completeInstructions()
+            for (compiled in listOf(instructions, optimize(instructions))) {
+                val restored = JSONToStackInstructions(StackInstructionsToJSON(compiled).toString())
+                assertFailsWith<IllegalArgumentException> { StackMachine().run(restored, DataIOMock()) }
+            }
+        }
     }
 
     @Test
@@ -121,7 +131,7 @@ class StringArrayInterpreterTest {
         val compiler = CompilationVisitor()
         ast.visit(compiler)
         val compiledIO = DataIOMock()
-        StackMachine().run(compiler.instructions, compiledIO)
+        StackMachine().run(compiler.completeInstructions(), compiledIO)
 
         assertEquals(listOf<DataValue>(int(15)), directIO.output)
         assertEquals(directIO.output, compiledIO.output)

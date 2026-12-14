@@ -127,6 +127,7 @@ class StackMachine {
                 is MachineInstruction.LABEL -> {}
                 is MachineInstruction.OPEN_FRAME -> {
                     val parameterCount = command.parameterCount
+                    check(mem.unnDepth >= parameterCount) { "Not enough arguments for frame" }
                     mem.openFrame(command.localCount, command.parameterCount)
                     for (index in (0 until parameterCount).reversed()) {
                         mem.storeVariable(Location.Parameter(index), mem.popNameless())

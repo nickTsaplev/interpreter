@@ -2,6 +2,8 @@ package ru.tsaplev.app
 
 import ru.tsaplev.app.JSONToAST.GetJsonToAST
 import ru.tsaplev.app.compilation.CompilationVisitor
+import ru.tsaplev.app.execution.IntIO
+import ru.tsaplev.app.execution.stackMachine.StackMachine
 import kotlin.test.*
 
 class FunctionAstValidationTest {
@@ -34,19 +36,44 @@ class FunctionAstValidationTest {
     }
 
     @Test
-    fun compilerRejectsFunctionsCallsReturnAndScopedBlocks() {
-        val unsupported = listOf(
-            """{"decl":{"name":"f","params":[],"body":{"write":{"const":1}}}}""",
+    fun compilerRejectsUnknownFunctionsAndReturnOutsideFunction() {
+        val invalid = listOf(
             """{"call":{"name":"f","args":[{"const":1}]}}""",
             """{"callStmt":{"name":"f","args":[]}}""",
-            """{"return":{"const":1}}""",
-            """{"block":[{"write":{"const":1}}]}"""
+            """{"return":{"const":1}}"""
         )
-        for (json in unsupported) {
+        for (json in invalid) {
             val compiler = CompilationVisitor()
             val node = assertNotNull(GetJsonToAST().startParse(json))
-            assertFails { node.visit(compiler) }
-            assertTrue(compiler.instructions.isEmpty(), "Unsupported AST must not compile its body/arguments")
+            assertFailsWith<IllegalArgumentException>(json) { node.visit(compiler) }
+            assertTrue(compiler.instructions.isEmpty(), "Invalid AST emitted instructions: $json")
         }
+    }
+
+    @Test
+    fun compilerExecutesFunctionsAndReturnsInsideBlocks() {
+        val json = """
+            {"block":[
+                {"decl":{"name":"f","params":["x"],"body":{"block":[
+                    {"write":{"var":"x"}},
+                    {"return":{"var":"x"}},
+                    {"write":{"const":99}}
+                ]}}},
+                {"callStmt":{"name":"f","args":[{"const":1}]}},
+                {"write":{"call":{"name":"f","args":[{"const":7}]}}}
+            ]}
+        """.trimIndent()
+        val compiler = CompilationVisitor()
+        assertNotNull(GetJsonToAST().startParse(json)).visit(compiler)
+        val values = mutableListOf<Int>()
+        val io = object : IntIO {
+            override fun read(): Int = error("Unexpected read")
+            override fun write(output: Int?) {
+                values.add(requireNotNull(output))
+            }
+        }
+
+        StackMachine().run(compiler.completeInstructions(), io)
+        assertEquals(listOf(1, 7, 7), values)
     }
 }

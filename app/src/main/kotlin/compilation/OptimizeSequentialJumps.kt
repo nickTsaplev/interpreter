@@ -58,6 +58,8 @@ fun removeUnusedLabels(instructions: List<MachineInstruction>): List<MachineInst
             usedLabels.add(it.label)
         if (it is MachineInstruction.JNZ)
             usedLabels.add(it.label)
+        if (it is MachineInstruction.CALL)
+            usedLabels.add(it.name)
     }
 
     return instructions.filter {
